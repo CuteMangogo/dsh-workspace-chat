@@ -1,0 +1,8 @@
+# dsh-workspace-chat 的装配行。
+#
+# entry 的 id 用 `workspace-chat`，与包名 `dsh-workspace-chat` 区分开：
+# DSH 0.2 用 entry id 推导设置命名空间，id 稳定比包名稳定更重要。
+- insert:
+    - id: workspace-chat
+      name: dsh-workspace-chat
+      config: {}

@@ -1,0 +1,36 @@
+{
+  "name": "dsh-workspace-chat",
+  "version": "0.1.0",
+  "description": "Same-workspace session group chat for DeepSeek Harness: sessions running in one workspace discover each other and exchange messages like members of a group chat.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "author": "CuteMangogo",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CuteMangogo/dsh-workspace-chat.git"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "multi-agent",
+    "group-chat",
+    "ai-agents"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  }
+}

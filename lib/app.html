@@ -1,0 +1,1671 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工作区群聊</title>
+<style>
+:root{
+  --bg:#f2f3f5; --panel:#fff; --line:#e5e7eb; --line-soft:#f0f1f3;
+  --tx:#1f2329; --tx2:#646a73; --tx3:#8f959e;
+  --brand:#3370ff; --brand-soft:#e1eaff; --grp:#3370ff;
+  --ok:#2ea121; --warn:#de7802; --pin:#f5a623; --mine:#d4e2ff;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;max-width:100%;overflow-x:hidden}
+body{
+  font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--tx);overflow:hidden;
+}
+#root{height:100%;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+
+/* 顶部标题栏（独立窗口里当拖动条）*/
+.titlebar{
+  height:34px;display:flex;align-items:center;gap:8px;padding:0 12px;
+  background:#fafbfc;border-bottom:1px solid var(--line);
+  -webkit-app-region:drag;flex:0 0 auto;user-select:none;
+}
+.titlebar .dots{display:flex;gap:5px}
+.titlebar .d{width:10px;height:10px;border-radius:50%}
+.d.r{background:#ff5f57}.d.y{background:#febc2e}.d.g{background:#28c840}
+.titlebar .t{font-size:12px;color:var(--tx3);margin-left:4px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0}
+.titlebar .spacer{margin-left:auto;flex:0 0 auto}
+.popbtn{font-size:11.5px;padding:2px 8px;border-radius:5px;border:1px solid var(--line);
+  background:#fff;color:var(--tx2);cursor:pointer;-webkit-app-region:no-drag}
+.popbtn:hover{border-color:var(--brand);color:var(--brand)}
+
+/* 嵌入模式双栏：左栏收窄，给聊天区留地方 */
+body.embed:not(.narrow) .win{grid-template-columns:172px minmax(0,1fr)}
+body.embed:not(.narrow) .me{padding:9px 10px;gap:7px}
+body.embed:not(.narrow) .me-name{font-size:12.5px}
+body.embed:not(.narrow) .me-no{font-size:10px}
+body.embed:not(.narrow) .item{padding:6px 8px;gap:7px}
+body.embed:not(.narrow) .item-name{font-size:12.5px}
+body.embed:not(.narrow) .item-sub{font-size:10.5px}
+body.embed:not(.narrow) .tabs .tab{font-size:12px;padding:5px 4px}
+body.embed:not(.narrow) .list-head{font-size:10.5px;padding:6px 10px 3px}
+body.embed:not(.narrow) .head{padding:8px 10px;gap:8px}
+body.embed:not(.narrow) .head-t{font-size:13px}
+body.embed:not(.narrow) .head-sub{font-size:10.5px}
+body.embed:not(.narrow) .msgs{padding:10px}
+body.embed:not(.narrow) .mbody{max-width:90%}
+body.embed:not(.narrow) .bubble{font-size:12.5px;padding:6px 9px}
+body.embed:not(.narrow) .composer{padding:6px 8px}
+body.embed:not(.narrow) textarea{height:42px;font-size:12.5px}
+body.embed:not(.narrow) .sendbtn{height:42px;padding:0 12px;font-size:12.5px}
+body.embed:not(.narrow) .chip{font-size:10.5px;padding:2px 6px}
+body.embed:not(.narrow) .banner{margin:6px 10px 0}
+body.embed .titlebar{height:30px;padding:0 10px}
+body.embed .me{padding:9px 10px}
+body.embed .item{padding:6px 10px 6px 8px;gap:7px}
+body.embed .item-sub{font-size:11px}
+body.embed .head{padding:8px 12px}
+body.embed .msgs{padding:10px 12px;gap:10px}
+body.embed .banner{margin:8px 12px 0}
+body.embed .composer{padding:7px 10px}
+body.embed textarea{height:46px}
+body.embed .sendbtn{height:46px;padding:0 14px}
+body.embed .mbody{max-width:88%}
+body.embed .bubble{font-size:13px;padding:7px 10px}
+
+/* ── 窄屏：单栏导航（列表 ↔ 聊天）── */
+body.narrow .win{grid-template-columns:minmax(0,1fr)}
+body.narrow .left,body.narrow .right{grid-column:1/-1;min-width:0}
+body.narrow.view-list .right{display:none}
+body.narrow.view-chat .left{display:none}
+body.narrow .right{width:100%;min-width:0;overflow:hidden}
+body.narrow .left{width:100%;min-width:0}
+body.narrow .msgs{overflow-x:hidden}
+body.narrow .mbody{max-width:86%}
+body.narrow .hint{display:none}
+body.narrow .item-name{font-size:13.5px}
+.backbtn{font-size:12.5px;color:var(--tx2);background:#f2f3f5;border:none;
+  border-radius:6px;padding:4px 10px;cursor:pointer;flex:0 0 auto}
+.backbtn:hover{background:var(--brand-soft);color:#1d4ed8}
+.hide{display:none !important}
+
+.win{display:grid;grid-template-columns:250px minmax(0,1fr);flex:1;min-height:0;min-width:0;background:var(--panel)}
+.left{display:flex;flex-direction:column;border-right:1px solid var(--line);background:#fafbfc;min-height:0}
+.me{padding:12px 13px;display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--line-soft);flex:0 0 auto}
+.ava{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;
+     font-weight:600;font-size:14px;color:#fff;flex:0 0 auto;overflow:hidden}
+.ava.sm{width:26px;height:26px;font-size:12px;border-radius:7px}
+.me-info{min-width:0;flex:1}
+.me-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me-no{font-size:11px;color:var(--tx3);font-variant-numeric:tabular-nums}
+
+.tabs{display:flex;gap:2px;padding:6px 8px;border-bottom:1px solid var(--line-soft);flex:0 0 auto}
+.tab{flex:1;text-align:center;font-size:12.5px;padding:5px 0;border-radius:6px;color:var(--tx2);cursor:pointer}
+.tab.on{background:var(--brand-soft);color:#1d4ed8;font-weight:600}
+
+.list{flex:1;overflow-y:auto;padding:5px 0;min-height:0}
+.list-head{font-size:11px;color:var(--tx3);padding:7px 13px 5px;letter-spacing:.04em}
+.item{display:flex;align-items:center;gap:8px;padding:7px 13px 7px 10px;
+      border-left:2px solid transparent;cursor:pointer}
+.item:hover{background:#f3f4f6}
+.item.on{background:var(--brand-soft);border-left-color:var(--brand)}
+.item-body{min-width:0;flex:1}
+.item-top{display:flex;align-items:baseline;gap:5px}
+.item-name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item-name.unnamed{color:var(--tx3)}
+.no{font-size:10.5px;color:var(--tx3);font-variant-numeric:tabular-nums;flex:0 0 auto}
+.item-sub{font-size:11.5px;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:6px;height:6px;border-radius:50%;background:#c9ced6;flex:0 0 auto}
+.dot.run{background:var(--ok);box-shadow:0 0 0 3px rgba(46,161,33,.13)}
+.unread{background:#f54a45;color:#fff;font-size:10px;border-radius:9px;
+        padding:0 5px;min-width:16px;height:16px;display:grid;place-items:center;flex:0 0 auto}
+.pinmark{color:var(--pin);font-size:11px;flex:0 0 auto;width:11px}
+/* 一对头像，表示「谁和谁」—— 宽度是固定的，右边永远留出间距，不会压住文字 */
+.pair{position:relative;width:38px;height:24px;flex:0 0 38px;margin-right:2px}
+.pair .ava.xs{position:absolute;top:1px;width:22px;height:22px;font-size:11px}
+.pair .ava.xs:nth-child(1){left:0;z-index:2;box-shadow:0 0 0 2px #fafbfc}
+.pair .ava.xs:nth-child(2){left:16px;z-index:1}
+.swap{color:var(--tx3);font-size:12px;margin:0 3px;flex:0 0 auto}
+/* 建群 */
+.mkbtn{margin-left:auto;font-size:11.5px;padding:2px 7px;border-radius:5px;
+  border:1px solid var(--line);background:#fff;color:var(--tx2);cursor:pointer}
+.mkbtn:hover{border-color:var(--brand);color:var(--brand)}
+.mask{position:fixed;inset:0;background:rgba(20,22,26,.38);display:grid;place-items:center;z-index:9998}
+.dlg{width:min(360px,calc(100vw - 40px));max-height:calc(100vh - 60px);background:#fff;border-radius:10px;
+  box-shadow:0 12px 40px rgba(0,0,0,.22);padding:16px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box}
+.dlg-t{font-size:14.5px;font-weight:600}
+.dlg-x{font-size:11.5px;color:var(--tx3);line-height:1.6;margin-top:-4px}
+.dlg-input{height:32px;border:1px solid var(--line);border-radius:7px;padding:0 10px;font-size:13px;
+  font-family:inherit;outline:none;box-sizing:border-box;width:100%}
+.dlg-input:focus{border-color:var(--brand)}
+.dlg-area{flex:1;min-height:130px;border:1px solid var(--line);border-radius:7px;padding:9px 10px;
+  font-size:13px;font-family:inherit;line-height:1.7;resize:vertical;outline:none;box-sizing:border-box;width:100%}
+.dlg-area:focus{border-color:var(--brand)}
+.banner.empty{background:#f7f8fa;border-color:var(--line)}
+.banner.empty .banner-t{color:var(--tx2)}
+.banner.empty .banner-preview{color:var(--tx3)}
+.banner.empty .banner-row{cursor:pointer}
+.to-pill.dm{background:#e8f0ff;color:#1d4ed8;border-color:#cfe0ff}
+/* @ 定向 */
+.mentionable{cursor:context-menu}
+.ava.atpicked{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--brand)}
+.atbtn{font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);
+  background:#fff;color:var(--tx2);cursor:pointer;white-space:nowrap}
+.atbtn:hover{border-color:var(--brand);color:var(--brand)}
+.atbtn.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.banner-v.auto{background:#f0f1f3;color:#6b7280}
+/* 任务书 */
+.sheet{margin:10px 0 4px;border:1px solid var(--line);border-radius:9px;background:#fcfcfd;overflow:hidden}
+.sheet-h{display:flex;align-items:center;gap:8px;padding:8px 11px;font-size:12px;font-weight:600;
+  color:var(--tx2);background:#f6f7f9;border-bottom:1px solid var(--line-soft)}
+.sheet-count{margin-left:auto;font-weight:400;font-size:10.5px;color:var(--tx3)}
+.sheet-list{padding:6px 4px}
+.sheet-row{display:flex;gap:7px;align-items:flex-start;padding:5px 8px;border-radius:6px;font-size:12.5px;line-height:1.5}
+.sheet-row:hover{background:#f4f6f9}
+.sheet-mark{flex:0 0 auto;width:13px;text-align:center;color:var(--tx3);font-size:11px;padding-top:1px}
+.sheet-text{min-width:0;word-break:break-word}
+.sheet-row.in_progress .sheet-mark{color:#1d4ed8}
+.sheet-row.in_progress .sheet-text{color:#1d4ed8;font-weight:500}
+.sheet-row.completed .sheet-mark{color:#16a34a}
+.sheet-row.completed .sheet-text{color:var(--tx3);text-decoration:line-through}
+.sheet-none{padding:10px 11px;font-size:11.5px;color:var(--tx3)}
+.sheet-rest{padding:4px 8px;font-size:11px;color:var(--tx3)}
+.todo-badge{color:#9c5200;background:#fff3e0;border-radius:4px;padding:0 3px}
+
+/* 右键菜单（清屏） */
+.ctxmenu{position:fixed;z-index:9999;min-width:152px;background:#fff;border:1px solid var(--line);
+  border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:4px;font-size:12.5px}
+.ctxitem{padding:6px 10px;border-radius:5px;cursor:pointer;color:var(--tx);white-space:nowrap}
+.ctxitem:hover{background:var(--brand-soft);color:#1d4ed8}
+.clearbar{margin:8px 12px 0;padding:5px 10px;border-radius:7px;background:#f4f5f7;
+  color:var(--tx3);font-size:11.5px;display:flex;align-items:center;gap:8px}
+.clearbar .undo{margin-left:auto;color:var(--brand);cursor:pointer}
+/* 渲染崩溃时的兜底界面 */
+.crash{margin:16px;padding:14px;border:1px solid #f3c2c2;background:#fff6f6;border-radius:8px}
+.crash-t{font-size:13px;font-weight:600;color:#b42318;margin-bottom:8px}
+.crash-x{margin:0;font:11px/1.6 ui-monospace,Consolas,monospace;color:#5c2b2b;
+  white-space:pre-wrap;word-break:break-all;max-height:60vh;overflow:auto}
+.crash-h{font-size:11.5px;color:#8a5b5b;margin-top:8px}
+.atbox{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}
+.atchip{display:inline-flex;align-items:center;gap:3px;font-size:11px;padding:1px 6px;border-radius:10px;
+  background:#e8f0ff;color:#1d4ed8;cursor:pointer;white-space:nowrap}
+.atchip:hover{background:#d6e4ff}
+.atmark{font-size:10.5px;padding:1px 5px;border-radius:8px;background:#eef4ff;color:#1d4ed8}
+.dlg-sub{font-size:11.5px;color:var(--tx3);margin-top:2px}
+.dlg-list{flex:1;min-height:0;overflow-y:auto;border:1px solid var(--line-soft);border-radius:7px}
+.dlg-row{display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer;font-size:13px}
+.dlg-row:hover{background:#f6f8fb}
+.dlg-row.on{background:var(--brand-soft)}
+.dlg-row .chk{width:14px;height:14px;border:1px solid #c6ccd6;border-radius:4px;display:grid;place-items:center;
+  font-size:10px;color:#fff;flex:0 0 auto}
+.dlg-row.on .chk{background:var(--brand);border-color:var(--brand)}
+.dlg-row .item-name{flex:1;min-width:0}
+.dlg-actions{display:flex;gap:8px;justify-content:flex-end}
+.btn-ghost,.btn-main{height:32px;padding:0 16px;border-radius:7px;font-size:13px;cursor:pointer;
+  font-family:inherit;border:1px solid var(--line);background:#fff;color:var(--tx2)}
+.btn-main{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn-main:disabled{opacity:.45;cursor:not-allowed}
+.btn-ghost:hover{border-color:var(--brand);color:var(--brand)}
+/* 名字一律单行省略，保证前缀/箭头不会被长名字挤走 */
+.item-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item-top{gap:4px;min-width:0}
+.pairnames{display:flex;align-items:center;gap:0;min-width:0;overflow:hidden}
+.pairnames .item-name{flex:0 1 auto}
+.pinbtn{font-size:10.5px;color:var(--tx3);border:1px solid var(--line);background:#fff;
+        border-radius:4px;padding:0 4px;opacity:.45;flex:0 0 auto;cursor:pointer}
+.item:hover .pinbtn{opacity:1}
+
+.right{display:flex;flex-direction:column;min-width:0;min-height:0}
+.head{padding:11px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;
+      gap:10px;flex:0 0 auto}
+.head-t{font-size:14.5px;font-weight:600}
+.head-sub{font-size:11.5px;color:var(--tx3)}
+.head-actions{margin-left:auto;display:flex;gap:6px}
+.chip{font-size:11.5px;padding:3px 9px;border-radius:6px;border:1px solid var(--line);
+      color:var(--tx2);background:#fff;white-space:nowrap;cursor:pointer}
+.chip:hover{border-color:var(--brand);color:var(--brand)}
+
+.banner{margin:10px 16px 0;border:1px solid #ffe4b8;background:#fff8ec;border-radius:9px;
+        overflow:hidden;flex:0 0 auto}
+.banner-row{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer}
+.banner-t{font-size:12.5px;font-weight:600;color:#9c5200;flex:0 0 auto}
+.banner-preview{font-size:12px;color:#a97b3d;white-space:nowrap;overflow:hidden;
+                text-overflow:ellipsis;flex:1;min-width:0}
+.banner-v{font-size:10.5px;color:#9c5200;background:#ffedd5;border-radius:4px;padding:1px 6px;flex:0 0 auto}
+.banner-toggle{font-size:11.5px;color:#9c5200;flex:0 0 auto}
+.banner-x{font-size:12.5px;color:#7a4c14;white-space:pre-wrap;line-height:1.7;
+          padding:0 12px 11px 30px;max-height:220px;overflow:auto}
+
+.msgs{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;
+      gap:13px;min-height:0}
+.sys{text-align:center;font-size:11.5px;color:var(--tx3)}
+.msg{display:flex;gap:9px;align-items:flex-start}
+.msg.mine{flex-direction:row-reverse}
+.mbody{max-width:78%;min-width:0}
+.msg.mine .mbody{text-align:right}
+.mmeta{font-size:11.5px;color:var(--tx3);margin-bottom:3px;display:flex;gap:6px;align-items:baseline}
+.msg.mine .mmeta{justify-content:flex-end}
+.mname{color:var(--tx2);font-weight:500;cursor:pointer}
+.mname:hover{color:var(--brand);text-decoration:underline}
+.bubble{display:inline-block;text-align:left;background:#fff;border:1px solid var(--line);
+        border-radius:10px;padding:9px 12px;font-size:13.5px;line-height:1.62;
+        white-space:pre-wrap;word-break:break-word;max-width:100%}
+.msg.mine .bubble{background:var(--mine);border-color:#c3d6ff}
+
+.composer{border-top:1px solid var(--line);padding:9px 13px;flex:0 0 auto}
+.to-row{display:flex;align-items:center;gap:7px;margin-bottom:7px;font-size:12px;color:var(--tx3);flex-wrap:wrap}
+.to-pill{background:#eef0f3;border-radius:6px;padding:2px 8px;color:var(--tx2);font-size:12px}
+.to-pill.grp{background:var(--brand-soft);color:#1d4ed8}
+.input-row{display:flex;gap:9px;align-items:flex-end}
+textarea{flex:1;resize:none;height:54px;border:1px solid var(--line);border-radius:8px;
+         padding:9px 11px;font:inherit;font-size:13.5px;outline:none;background:#fff}
+textarea:focus{border-color:var(--brand)}
+.sendbtn{height:54px;padding:0 18px;border-radius:8px;background:var(--brand);color:#fff;
+         border:none;font-size:13.5px;font-weight:500;cursor:pointer}
+.sendbtn:disabled{opacity:.5;cursor:default}
+
+.off,.pick{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+     gap:13px;padding:30px;text-align:center;overflow:auto}
+.off-ico,.pick-ico{width:54px;height:54px;border-radius:16px;background:#eef0f3;
+   display:grid;place-items:center;font-size:24px;color:var(--tx3)}
+.off-t,.pick-t{font-size:15px;font-weight:600}
+.off-x,.pick-x{font-size:12.5px;color:var(--tx3);max-width:420px;line-height:1.7}
+.off-btn,.pick-btn{background:var(--brand);color:#fff;border:none;border-radius:8px;
+   padding:9px 22px;font-size:13.5px;font-weight:500;cursor:pointer}
+.pick-list{display:flex;flex-direction:column;gap:7px;width:100%;max-width:460px;margin-top:6px}
+.pick-item{display:flex;align-items:center;gap:9px;padding:9px 12px;border:1px solid var(--line);
+   border-radius:8px;background:#fff;cursor:pointer;text-align:left}
+.pick-item:hover{border-color:var(--brand);background:#f7f9ff}
+
+.err{background:#fff1f0;border:1px solid #ffccc7;color:#a8071a;border-radius:8px;
+     padding:8px 12px;font-size:12.5px;margin:0 16px}
+.hidden{display:none !important}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);
+  background:rgba(31,35,41,.9);color:#fff;font-size:12.5px;padding:8px 16px;border-radius:8px;
+  opacity:0;transition:opacity .2s;pointer-events:none;z-index:99}
+.toast.show{opacity:1}
+</style></head>
+<body><div id="root"></div><div class="toast" id="toast"></div>
+<script>
+(function(){
+  'use strict';
+
+  // ── 工具 ────────────────────────────────────────────────────────────────
+  var GOLDEN = 137.508;
+  function colorFor(no){
+    // 0 是操控者，给一个固定且区别于所有会话的颜色
+    if (no === 0) return 'hsl(220 12% 38%)';
+    var n = (typeof no === 'number' && no > 0) ? Math.floor(no) : 1;
+    var hue = (n * GOLDEN) % 360;
+    var light = [46,54,62][n % 3];
+    var sat = [62,70,56][Math.floor(n/3) % 3];
+    return 'hsl(' + hue.toFixed(1) + ' ' + sat + '% ' + light + '%)';
+  }
+  function initial(t){
+    var a = Array.from(String(t == null ? '' : t).trim());
+    return a.length ? a[0] : '?';
+  }
+
+  /** 群头像颜色：用群 id 的哈希，同一个群永远同一个颜色。 */
+  function groupColor(id){
+    var h = 0;
+    var s = String(id || '');
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
+    return colorFor(1 + (h % 60));
+  }
+
+  /** 会话名最多 7 个字，超了省略；完整名字放 title 属性里。 */
+  var NAME_MAX = 7;
+  function shortName(t){
+    var arr = Array.from(String(t == null ? '' : t).trim());
+    if (arr.length <= NAME_MAX) return arr.join('');
+    return arr.slice(0, NAME_MAX).join('') + '…';
+  }
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function shortPath(p){
+    var a = String(p || '').split(/[\\/]/).filter(Boolean);
+    return a.slice(-2).join('\\') || '(未知)';
+  }
+  function ago(ts){
+    if (!ts) return '很久没动';
+    var m = Math.max(0, Math.round((Date.now() - ts) / 60000));
+    if (m < 1) return '刚刚';
+    if (m < 60) return m + ' 分钟前';
+    var h = Math.round(m / 60);
+    if (h < 24) return h + ' 小时前';
+    return Math.round(h / 24) + ' 天前';
+  }
+  function toast(msg){
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(function(){ el.classList.remove('show'); }, 2200);
+  }
+
+  // ── 状态 ────────────────────────────────────────────────────────────────
+  var S = {
+    sessionId: null,
+    snap: null,
+    wsc: null,            // 独立窗口的授权令牌（嵌入模式用不到，靠 cookie）
+    tab: 'members',       // members | directs | groups
+    thread: null,         // 当前查看的私聊对，键是 "小号-大号"
+    dmWith: null,         // 下一条消息要私聊给谁（编号），null = 发群
+    groupId: 'main',      // 当前正在看的群
+    mentions: {},         // 群聊里 @ 选中的人 { 编号: true }
+    pickingMention: false, // 点名弹窗开着吗
+    menu: null,           // 右键菜单 { x, y, items: [{ label, action }] }
+    composing: false,     // 建群弹窗开着吗
+    editingAnnounce: false, // 群公告编辑框开着吗
+    draftAnnounce: '',
+    confirm: null,        // 页内确认框 { title, message, yes, onYes }
+    draftName: '',        // 建群弹窗里的群名
+    draftMembers: {},     // 建群弹窗里勾选的成员 { 编号: true }
+    bannerOpen: false,
+    embed: false,
+    narrow: false,        // 窄屏：单栏导航
+    layout: 'auto',       // auto | wide | narrow（用户手动指定，存在 localStorage）
+    view: 'list',         // narrow 时看列表还是聊天
+    error: null,
+    busy: false,
+  };
+
+  /** 判断是不是窄屏。 */
+  function updateNarrow(){
+    // 布局偏好：auto = 按宽度自动；wide / narrow = 用户手动指定（存在本地）
+    var narrow;
+    if (S.layout === 'wide') narrow = false;
+    else if (S.layout === 'narrow') narrow = true;
+    else narrow = window.innerWidth < 560;
+    if (narrow === S.narrow) {
+      document.body.classList.toggle('narrow', narrow);
+      return false;
+    }
+    S.narrow = narrow;
+    document.body.classList.toggle('narrow', narrow);
+    if (narrow) {
+      // 切到单栏时，先停在列表页，避免直接进一片没有返回按钮的聊天区
+      if (S.view !== 'chat') S.view = 'list';
+    } else {
+      S.view = 'list';
+    }
+    return true;
+  }
+
+  /** 切换双栏 / 单栏，并记住选择。 */
+  function toggleLayout(){
+    S.layout = S.narrow ? 'wide' : 'narrow';
+    try { localStorage.setItem('wsc-layout', S.layout); } catch (e) { /* 隐私模式忽略 */ }
+    updateNarrow();
+    render();
+  }
+
+  function syncViewClasses(){
+    document.body.classList.toggle('view-list', S.narrow && S.view === 'list');
+    document.body.classList.toggle('view-chat', S.narrow && S.view === 'chat');
+  }
+
+  function api(path, init){
+    var options = Object.assign({ credentials: 'same-origin' }, init || {});
+    // 独立窗口里没有 DSH 的登录 cookie，靠这个令牌让 Host 认我们。
+    if (S.wsc) {
+      options.headers = Object.assign({}, options.headers || {}, {
+        'x-workspace-chat-token': S.wsc,
+      });
+    }
+    return fetch(path, options)
+      .then(function(r){
+        if (!r.ok) return r.json().catch(function(){ return {}; }).then(function(b){
+          throw new Error(b.message || ('HTTP ' + r.status));
+        });
+        return r.json();
+      });
+  }
+
+  function loadState(opts){
+    if (!S.sessionId) return Promise.resolve();
+    return api('/workspace-chat/state?sessionId=' + encodeURIComponent(S.sessionId))
+      .then(function(snap){
+        var before = S.snap === null ? null : JSON.stringify(S.snap);
+        S.snap = snap;
+        S.error = null;
+        // 操控者视角：私聊列表是「所有会话之间的对话」，没有「我的私聊」这个概念。
+        if (S.thread == null && snap.threads && snap.threads.length) {
+          S.thread = snap.threads[0].aNo + '-' + snap.threads[0].bNo;
+        }
+        // 轮询发现数据没变就什么都不做 —— 否则每 3 秒重建一次 DOM，
+        // 正在输入的文字会被冲掉（这就是「字自己消失」的原因）。
+        var force = opts && opts.force === true;
+        if (!force && before !== null && before === JSON.stringify(snap)) return;
+        if (!S.reportedBuild) {
+          S.reportedBuild = true;
+          // 上报一次构建号，排查「装没装上新代码」时看日志即可
+          try { reportError('panel boot', 'build=' + (snap.build || 'unknown')); } catch (e) {}
+        }
+        render();
+      })
+      .catch(function(e){ S.error = String(e.message || e); render(); });
+  }
+
+  /** 记住输入框里的内容和光标，重绘后放回去。 */
+  function captureComposer(){
+    var el = document.getElementById('input');
+    if (!el) return null;
+    return {
+      value: el.value,
+      start: el.selectionStart,
+      end: el.selectionEnd,
+      focused: document.activeElement === el,
+    };
+  }
+
+  function restoreComposer(saved){
+    if (!saved) return;
+    var el = document.getElementById('input');
+    if (!el) return;
+    if (el.value !== saved.value) el.value = saved.value;
+    if (saved.focused) {
+      try {
+        el.focus();
+        el.setSelectionRange(saved.start, saved.end);
+      } catch (e) { /* 光标放不回去不影响内容 */ }
+    }
+  }
+
+  /** 记住消息区滚动位置。 */
+  function captureScroll(){
+    var el = document.querySelector('.msgs');
+    return el === null ? null : { top: el.scrollTop, atBottom: el.scrollHeight - el.scrollTop - el.clientHeight < 40 };
+  }
+
+  function restoreScroll(saved){
+    var el = document.querySelector('.msgs');
+    if (el === null) return;
+    if (saved === null || saved.atBottom) el.scrollTop = el.scrollHeight;
+    else el.scrollTop = saved.top;
+  }
+
+  // ── 启动：找 sessionId ───────────────────────────────────────────────────
+  function boot(){
+    // 支持深链：?sessionId=x&tab=directs&dm=3 直接打开某个私聊
+    var q = location.search;
+    var m = /[?&]sessionId=([^&]+)/.exec(q);
+    // 独立窗口的授权令牌：带在 URL 上，之后每次请求放进请求头；
+    // 并存进 sessionStorage，窗口内部刷新也不丢。
+    var wsc = /[?&]wsc=([^&]+)/.exec(q);
+    if (wsc) {
+      S.wsc = decodeURIComponent(wsc[1]);
+      try { sessionStorage.setItem('wsc-token', S.wsc); } catch (e) { /* 忽略 */ }
+      // 令牌已经从地址栏进到 sessionStorage，没必要留在地址栏里被看到
+      try {
+        var rest = q.replace(/[?&]wsc=[^&]+/, '').replace(/^&/, '?');
+        history.replaceState(null, '', location.pathname + rest);
+      } catch (e) { /* 忽略 */ }
+    } else {
+      try { S.wsc = sessionStorage.getItem('wsc-token') || null; } catch (e) { S.wsc = null; }
+    }
+    var thread = /[?&]thread=([^&]+)/.exec(q);
+    var tab = /[?&]tab=(members|directs)/.exec(q);
+    if (thread) { S.tab = 'directs'; S.thread = decodeURIComponent(thread[1]); }
+    else if (tab) { S.tab = tab[1]; }
+    if (/[?&]embed=1/.test(q)) {
+      S.embed = true;
+      document.body.classList.add('embed');
+    }
+    // 记住上次选的布局，刷新后不变
+    try {
+      var saved = localStorage.getItem('wsc-layout');
+      if (saved === 'wide' || saved === 'narrow') S.layout = saved;
+    } catch (e) { /* 隐私模式忽略 */ }
+    updateNarrow();
+    // 深链直接进私聊时，窄屏也该落在聊天视图
+    if (S.narrow && (thread || tab === 'directs')) S.view = 'chat';
+    window.addEventListener('resize', function(){
+      if (updateNarrow()) render();
+      else syncViewClasses();
+    });
+    if (m) {
+      S.sessionId = decodeURIComponent(m[1]);
+      // 先把「载入中」画出来。第一次取数据在旧工作区可能要一两秒，
+      // 不先画东西就会是一片空白，看起来像坏了。
+      renderLoading();
+      loadState();
+      startPolling();
+      return;
+    }
+    renderPick();
+  }
+
+  /** 嵌入模式下，标题栏给一个「在独立窗口打开」的按钮。 */
+  function standaloneButton(){
+    if (!S.embed) return '';
+    return '<button class="popbtn" id="btn-pop" title="在独立窗口打开">⧉ 独立窗口</button>';
+  }
+
+  /** 布局开关：双栏 ⇄ 单栏。侧边栏太窄时自动单栏，但你可以强制双栏。 */
+  function layoutButton(){
+    if (!S.embed) return '';
+    return '<button class="popbtn" id="btn-layout" title="切换双栏 / 单栏">' +
+      (S.narrow ? '双栏' : '单栏') + '</button>';
+  }
+
+  function wireLayoutBtn(){
+    var b = document.getElementById('btn-layout');
+    if (b) b.onclick = toggleLayout;
+  }
+
+  /** 标题栏文字：嵌入时只留工作区名，避免挤爆。 */
+  function titleText(workspace){
+    if (!workspace) return '';
+    if (S.embed) return shortPath(workspace);
+    return '工作区群聊 · ' + shortPath(workspace);
+  }
+
+  function wirePopBtn(){
+    var b = document.getElementById('btn-pop');
+    if (!b) return;
+    b.onclick = function(){
+      var url = location.origin + '/workspace-chat/app?sessionId=' + encodeURIComponent(S.sessionId);
+      var win = null;
+      try {
+        win = window.open(url, 'workspace-chat-' + S.sessionId,
+          'width=1000,height=720,menubar=no,toolbar=no,location=no,status=no,resizable=yes');
+      } catch (e) { win = null; }
+      // Electron 外壳会拦掉 iframe 里的 window.open（返回 null）。
+      // 这时让 Host 调系统浏览器打开 —— 只传 sessionId，地址由 Host 拼，
+      // 免得两边的 origin/Host 对不上被判定「不合法」。
+      if (win === null || win === undefined || win.closed) {
+        api('/workspace-chat/open', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sessionId: S.sessionId }),
+        }).then(function(res){
+          toast('已在系统浏览器打开');
+          if (res && res.url) console.log('standalone:', res.url);
+        }).catch(function(err){
+          toast('打不开独立窗口：' + (err.message || err));
+        });
+      }
+    };
+  }
+
+  function renderPick(){
+    api('/workspace-chat/sessions').then(function(list){
+      var items = (list.sessions || []);
+      var root = document.getElementById('root');
+      if (items.length === 0) {
+        root.innerHTML = '<div class="pick"><div class="pick-ico">💬</div>' +
+          '<div class="pick-t">还没有任何会话</div>' +
+          '<div class="pick-x">先在 DSH 里打开一个对话，再回来这里。</div></div>';
+        return;
+      }
+      root.innerHTML = '<div class="pick"><div class="pick-ico">💬</div>' +
+        '<div class="pick-t">选择你要以哪个会话的身份进入</div>' +
+        '<div class="pick-x">群聊里显示的名字和编号，就是这个会话在 DSH 里的样子。</div>' +
+        '<div class="pick-list">' +
+        items.map(function(s){
+          return '<div class="pick-item" data-sid="' + esc(s.sessionId) + '">' +
+            '<div class="ava sm" style="background:' + colorFor(s.no) + '">' + esc(initial(s.title)) + '</div>' +
+            '<div style="min-width:0;flex:1">' +
+              '<div class="item-top"><span class="item-name' + (s.named ? '' : ' unnamed') + '">' + esc(s.title) + '</span>' +
+              '<span class="no">#' + s.no + '</span></div>' +
+              '<div class="item-sub">' + esc(shortPath(s.cwd)) + (s.enabled ? '' : ' · 未开启群聊') + '</div>' +
+            '</div></div>';
+        }).join('') + '</div></div>';
+      Array.prototype.forEach.call(root.querySelectorAll('.pick-item'), function(el){
+        el.onclick = function(){
+          S.sessionId = el.getAttribute('data-sid');
+          history.replaceState(null, '', '?sessionId=' + encodeURIComponent(S.sessionId));
+          renderLoading();
+          loadState();
+          startPolling();
+        };
+      });
+    }).catch(function(e){
+      document.getElementById('root').innerHTML =
+        '<div class="pick"><div class="pick-t">读取会话列表失败</div><div class="pick-x">' + esc(e.message) + '</div></div>';
+    });
+  }
+
+  function renderLoading(){
+    document.getElementById('root').innerHTML =
+      '<div class="pick"><div class="pick-t">载入中…</div></div>';
+  }
+
+  var pollTimer = null;
+  function startPolling(){
+    if (pollTimer) return;
+    pollTimer = setInterval(function(){
+      if (document.hidden) return;
+      if (S.busy) return;
+      loadState();
+    }, 3000);
+  }
+
+  // ── 渲染 ────────────────────────────────────────────────────────────────
+  /**
+   * 把异常写进 Host 的诊断日志，这样出了问题不用靠截图猜。
+   * 上报本身失败就当没发生，绝不能再抛。
+   */
+  function reportError(where, err){
+    var text;
+    try { text = where + ' :: ' + String((err && err.stack) || err); } catch (e) { text = where + ' :: <unprintable>'; }
+    try {
+      api('/workspace-chat/log', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: text.slice(0, 4000) }),
+      }).catch(function(){});
+    } catch (e) { /* 上报失败不影响页面 */ }
+    return text;
+  }
+
+  function render(){
+    try {
+      renderInner();
+    } catch (err) {
+      var text = reportError('render', err);
+      var root = document.getElementById('root');
+      if (root) {
+        root.innerHTML = '<div class="crash"><div class="crash-t">界面渲染出错</div>' +
+          '<pre class="crash-x">' + esc(text) + '</pre>' +
+          '<div class="crash-h">这个错误已写进 Host 日志，把这句话告诉开发者即可。</div></div>';
+      }
+    }
+  }
+
+  function renderInner(){
+    var snap = S.snap;
+    if (!snap) { renderLoading(); return; }
+    if (snap.workspace == null) {
+      document.getElementById('root').innerHTML =
+        '<div class="pick"><div class="pick-t">这个会话没有工作目录</div>' +
+        '<div class="pick-x">群聊按工作目录分组，没有 cwd 的会话无法加入。</div></div>';
+      return;
+    }
+    if (snap.enabled !== true) { renderOff(snap); return; }
+    renderApp(snap);
+  }
+
+  /** 排版诊断：加 ?diag=1 时把关键元素宽度打到页面角上。 */
+  function diagOverlay(){
+    if (!/[?&]diag=1/.test(location.search)) return;
+    var sels = ['#root', '.win', '.right', '.head', '.msgs', '.composer', '.msg', '.mbody', 'textarea'];
+    var lines = ['vw=' + window.innerWidth + ' doc=' + document.documentElement.clientWidth];
+    sels.forEach(function(sel){
+      var el = document.querySelector(sel);
+      if (!el) { lines.push(sel + ': -'); return; }
+      var r = el.getBoundingClientRect();
+      lines.push(sel + ': x=' + Math.round(r.x) + ' w=' + Math.round(r.width) + ' sw=' + el.scrollWidth);
+    });
+    var d = document.getElementById('diag') || document.createElement('div');
+    d.id = 'diag';
+    d.style.cssText = 'position:fixed;left:0;top:0;z-index:9999;background:#000;color:#0f0;' +
+      'font:10px/1.35 monospace;padding:4px 6px;white-space:pre;opacity:.88;pointer-events:none';
+    d.textContent = lines.join('\n');
+    document.body.appendChild(d);
+  }
+
+  function renderOff(snap){
+    document.getElementById('root').innerHTML =
+      '<div class="titlebar"><div class="dots"><div class="d r"></div><div class="d y"></div><div class="d g"></div></div>' +
+        '<span class="t">' + esc(titleText(snap.workspace)) + '</span>' +
+        '<span class="spacer"></span>' + layoutButton() + standaloneButton() + '</div>' +
+      '<div class="off"><div class="off-ico">💬</div>' +
+      '<div class="off-t">这个工作区还没开启群聊</div>' +
+      '<div class="off-x">开启后，这个工作目录下的会话之间可以互相看见、互相发消息。<br>其他工作区不受影响 —— 你只开需要用的那些。</div>' +
+      '<button class="off-btn" id="btn-enable">开启本工作区</button></div>';
+    document.getElementById('btn-enable').onclick = function(){
+      setEnabled(true);
+    };
+    wirePopBtn();
+  }
+
+  function setEnabled(enabled){
+    S.busy = true;
+    api('/workspace-chat/enable', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: S.sessionId, enabled: enabled }),
+    }).then(function(){ S.busy = false; return loadState(); })
+      .catch(function(e){ S.busy = false; S.error = String(e.message); render(); });
+  }
+
+  function renderApp(snap){
+    // 操控者视角：self 永远是「操控者」，与会话无关。
+    var self = snap.self || { no: 0, title: '操控者' };
+    var members = snap.members || [];
+    var group = snap.group || [];
+    var threads = snap.threads || [];
+    // 群列表：「全体」永远在，后面是自建的群
+    var groups = snap.groups && snap.groups.length
+      ? snap.groups
+      : [{ id: 'main', name: '全体', members: [], main: true, count: 0, lastAt: 0, preview: '' }];
+    var currentGroup = null;
+    for (var gi = 0; gi < groups.length; gi++) {
+      if (groups[gi].id === S.groupId) { currentGroup = groups[gi]; break; }
+    }
+    if (currentGroup === null) { currentGroup = groups[0]; S.groupId = currentGroup.id; }
+    // 只显示当前这个群的消息
+    var clearedAt = clearedAtOf();
+    var groupMsgs = group.filter(function(g){
+      return (g.groupId || 'main') === currentGroup.id && g.at > clearedAt;
+    });
+    var board = snap.board || { announcement: '', revision: 0, notes: {} };
+
+    var byNo = {};
+    byNo[0] = { no: 0, title: '操控者', running: false, named: true, lastAt: 0, pinned: false };
+    members.forEach(function(m){ byNo[m.no] = m; });
+
+    var pinnedFirst = members.slice().sort(function(a, b){
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      if (a.pinned && b.pinned) return 0;
+      if (a.lastAt !== b.lastAt) return b.lastAt - a.lastAt;
+      return a.no - b.no;
+    });
+
+    var online = members.filter(function(m){ return m.running; }).length;
+
+    // 当前正在看的私聊串
+    var currentThread = null;
+    for (var ti = 0; ti < threads.length; ti++) {
+      if ((threads[ti].aNo + '-' + threads[ti].bNo) === S.thread) { currentThread = threads[ti]; break; }
+    }
+    if (currentThread === null && threads.length) currentThread = threads[0];
+
+    var isDM = S.tab === 'directs';
+
+    var html = '';
+
+    // 标题栏
+    html += '<div class="titlebar"><div class="dots">' +
+      '<div class="d r"></div><div class="d y"></div><div class="d g"></div></div>' +
+      '<span class="t">' + esc(titleText(snap.workspace)) + '</span>' +
+      '<span class="spacer"></span>' + layoutButton() + standaloneButton() + '</div>';
+
+    html += '<div class="win">';
+
+    // ── 左栏 ──
+    html += '<div class="left">';
+    html += '<div class="me"><div class="ava" style="background:' + colorFor(0) + '">你</div>' +
+      '<div class="me-info"><div class="me-name">操控者</div>' +
+      '<div class="me-no">全局身份 · 不占编号</div></div></div>';
+
+    html += '<div class="tabs">' +
+      '<div class="tab' + (S.tab === 'members' ? ' on' : '') + '" data-tab="members">成员</div>' +
+      '<div class="tab' + (S.tab === 'groups' ? ' on' : '') + '" data-tab="groups">群聊</div>' +
+      '<div class="tab' + (S.tab === 'directs' ? ' on' : '') + '" data-tab="directs">私聊' +
+      (threads.length ? ' <span class="unread" style="display:inline-grid;vertical-align:middle">' + threads.length + '</span>' : '') +
+      '</div></div>';
+
+    html += '<div class="list">';
+    if (S.tab === 'members') {
+      html += '<div class="list-head">工作区成员 · 按最近活动</div>';
+      html += pinnedFirst.map(function(m){
+        return '<div class="item" data-avatar="' + m.no + '">' +
+          (m.pinned ? '<span class="pinmark">📌</span>' : '<span class="pinmark"></span>') +
+          '<div class="ava sm" style="background:' + colorFor(m.no) + '">' + esc(initial(m.title)) + '</div>' +
+          '<div class="item-body"><div class="item-top">' +
+            '<span class="item-name' + (m.named === false ? ' unnamed' : '') + '" title="' + esc(m.title) + '\n' + esc(m.sessionId) + '">' + esc(shortName(m.title)) + '</span>' +
+            '<span class="no" title="' + esc(m.sessionId) + '">#' + m.no + '</span></div>' +
+            '<div class="item-sub">' + (m.named === false ? '自动名 · ' : '') +
+              (m.running ? '正在运行' : '空闲') + ' · ' + ago(m.lastAt) +
+              (function(){
+                var open = (m.todos || []).filter(function(t){ return t.status !== 'completed'; }).length;
+                return open > 0 ? ' · <span class="todo-badge">' + open + ' 待办</span>' : '';
+              })() +
+            '</div></div>' +
+          '<span class="pinbtn" data-pin="' + m.no + '" data-pinned="' + (m.pinned ? '1' : '0') + '">' +
+            (m.pinned ? '取消' : '置顶') + '</span>' +
+          '<span class="dot' + (m.running ? ' run' : '') + '"></span></div>';
+      }).join('');
+    } else if (S.tab === 'groups') {
+      html += '<div class="list-head" style="display:flex;align-items:center">' +
+        '<span>群聊 · ' + groups.length + ' 个</span>' +
+        '<button class="mkbtn" id="btn-newgroup">＋ 建群</button></div>';
+      html += groups.map(function(g){
+        var on = S.groupId === g.id;
+        return '<div class="item' + (on ? ' on' : '') + '" data-group="' + g.id + '">' +
+          '<div class="ava sm" style="background:' + (g.main ? 'var(--grp)' : groupColor(g.id)) + '">' +
+            (g.main ? '群' : esc(initial(g.name))) + '</div>' +
+          '<div class="item-body"><div class="item-top">' +
+            '<span class="item-name" title="' + esc(g.name) + '">' + esc(shortName(g.name)) + '</span>' +
+            '<span class="no">' + g.members.length + '人</span></div>' +
+          '<div class="item-sub">' + (g.count > 0 ? g.count + ' 条 · ' + esc(String(g.preview || '').slice(0, 12)) : '还没有消息') +
+          '</div></div></div>';
+      }).join('');
+    } else {
+      html += '<div class="list-head">会话之间的私聊 · 全部可见</div>';
+      if (threads.length === 0) {
+        html += '<div style="padding:14px 13px;font-size:12px;color:var(--tx3);line-height:1.7">' +
+          '还没有任何私聊。<br>当某个会话用 workspace_chat_send 私聊另一个会话时，这里会出现「谁 ⇄ 谁」。</div>';
+      }
+      html += threads.map(function(t){
+        var key = t.aNo + '-' + t.bNo;
+        var on = currentThread && currentThread.aNo === t.aNo && currentThread.bNo === t.bNo;
+        return '<div class="item' + (on ? ' on' : '') + '" data-thread="' + key + '">' +
+          '<div class="pair">' +
+            '<div class="ava xs" style="background:' + colorFor(t.aNo) + '">' + esc(initial(t.aTitle)) + '</div>' +
+            '<div class="ava xs" style="background:' + colorFor(t.bNo) + '">' + esc(initial(t.bTitle)) + '</div>' +
+          '</div>' +
+          '<div class="item-body"><div class="item-top">' +
+            '<div class="pairnames">' +
+            '<span class="item-name" title="' + esc(t.aTitle) + '">' + esc(shortName(t.aTitle)) + '</span>' +
+            '<span class="swap">⇄</span>' +
+            '<span class="item-name" title="' + esc(t.bTitle) + '">' + esc(shortName(t.bTitle)) + '</span></div></div>' +
+          '<div class="item-sub">' + esc(t.preview).slice(0, 20) + '</div></div>' +
+          '<span class="unread" style="background:#eef0f3;color:#646a73">' + t.count + '</span>' +
+        '</div>';
+      }).join('');
+    }
+    html += '</div></div>'; // list, left
+
+    // ── 右栏 ──
+    html += '<div class="right">';
+
+    if (isDM && currentThread) {
+      var a = byNo[currentThread.aNo] || { no: currentThread.aNo, title: '#' + currentThread.aNo };
+      var b = byNo[currentThread.bNo] || { no: currentThread.bNo, title: '#' + currentThread.bNo };
+      html += '<div class="head">' +
+        (S.narrow ? '<button class="backbtn" id="btn-back">← 列表</button>' : '') +
+        '<div class="pair">' +
+          '<div class="ava xs" style="background:' + colorFor(a.no) + '">' + esc(initial(a.title)) + '</div>' +
+          '<div class="ava xs" style="background:' + colorFor(b.no) + '">' + esc(initial(b.title)) + '</div>' +
+        '</div>' +
+        '<div style="min-width:0"><div class="head-t" style="font-size:13.5px">' +
+          esc(shortName(a.title)) + ' <span class="swap">⇄</span> ' + esc(shortName(b.title)) + '</div>' +
+        '<div class="head-sub">旁观视角 · 你不参与这段对话</div></div>' +
+        '<div class="head-actions"><span class="chip" id="btn-back-group">看群聊</span></div></div>';
+
+      html += '<div class="msgs">';
+      html += '<div class="sys">这两条会话之间的私聊 · 群里看不到 · 你在旁观</div>';
+      html += currentThread.messages.filter(function(m){
+        return m.at > clearedAtOf();
+      }).map(function(m){
+        // 旁观视角：a 在左、b 在右，不用「我」的方向
+        var mineSide = m.fromNo === currentThread.bNo;
+        var sender = byNo[m.fromNo] || { no: m.fromNo, title: '#' + m.fromNo };
+        return '<div class="msg' + (mineSide ? ' mine' : '') + '">' +
+          '<div class="ava sm" style="background:' + colorFor(sender.no) + '">' + esc(initial(sender.title)) + '</div>' +
+          '<div class="mbody"><div class="mmeta"><span class="mname">' + esc(sender.title) + '</span>' +
+          '<span class="no">#' + sender.no + '</span></div>' +
+          '<div class="bubble">' + esc(m.text) + '</div></div></div>';
+      }).join('');
+      html += '</div>';
+
+      html += '<div class="composer"><div class="to-row">' +
+        '<span class="to-pill">以「操控者」身份插话给 ' + esc(shortName(a.title)) + ' 和 ' + esc(shortName(b.title)) + '</span>' +
+        '<span class="hint" style="margin-left:auto">Enter 发送</span></div>' +
+        '<div class="input-row"><textarea id="input" placeholder="插一句话，他们两边都会收到…"></textarea>' +
+        '<button class="sendbtn" id="btn-send-thread">插话</button></div></div>';
+    } else if (S.dmWith != null) {
+      // 点成员后进入「私聊这个人」的发送状态：右栏整体切换，
+      // 标题和输入框文案都必须写明是私聊，不能还挂着「发给全体」。
+      var dmTarget = byNo[S.dmWith] || { no: S.dmWith, title: '#' + S.dmWith };
+      var dmThread = null;
+      for (var dti = 0; dti < threads.length; dti++) {
+        var th = threads[dti];
+        if ((th.aNo === 0 && th.bNo === S.dmWith) || (th.bNo === 0 && th.aNo === S.dmWith)) {
+          dmThread = th;
+          break;
+        }
+      }
+
+      html += '<div class="head">' +
+        (S.narrow ? '<button class="backbtn" id="btn-back">← 列表</button>' : '') +
+        '<div class="ava sm" style="background:' + colorFor(dmTarget.no) + '">' + esc(initial(dmTarget.title)) + '</div>' +
+        '<div style="min-width:0"><div class="head-t">' + esc(shortName(dmTarget.title)) + '</div>' +
+        '<div class="head-sub">私聊 · 编号 #' + dmTarget.no + ' · 只有你们两人可见</div></div>' +
+        '<div class="head-actions"><span class="chip" id="btn-cancel-dm">取消私聊</span></div></div>';
+
+      html += '<div class="msgs">';
+      html += '<div class="sys">你以「操控者」身份私聊 ' + esc(dmTarget.title) + ' · 其他会话看不到</div>';
+      html += renderTaskSheet(dmTarget.todos);
+      if (dmThread !== null) {
+        html += dmThread.messages.filter(function(m){
+          return m.at > clearedAtOf();
+        }).map(function(m){
+          var isOp = m.fromNo === 0;
+          var who = isOp ? { no: 0, title: '操控者' } : dmTarget;
+          return '<div class="msg' + (isOp ? ' mine' : '') + '">' +
+            '<div class="ava sm" style="background:' + colorFor(who.no) + '">' +
+              (isOp ? '你' : esc(initial(who.title))) + '</div>' +
+            '<div class="mbody"><div class="mmeta">' +
+              '<span class="mname">' + esc(who.title) + '</span>' +
+              (isOp ? '' : '<span class="no">#' + who.no + '</span>') +
+            '</div><div class="bubble">' + esc(m.text) + '</div></div></div>';
+        }).join('');
+      }
+      html += '</div>';
+
+      html += '<div class="composer"><div class="to-row">' +
+        '<span class="to-pill dm">私发给 ' + esc(shortName(dmTarget.title)) + ' #' + dmTarget.no + '</span>' +
+        '<span class="hint" style="margin-left:auto">Enter 发送</span></div>' +
+        '<div class="input-row"><textarea id="input" placeholder="只发给 ' + esc(dmTarget.title) + '…"></textarea>' +
+        '<button class="sendbtn" id="btn-send">发送</button></div></div>';
+    } else {
+      html += '<div class="head">' +
+        (S.narrow ? '<button class="backbtn" id="btn-back">← 列表</button>' : '') +
+        '<div class="ava sm" style="background:' + (currentGroup.main ? 'var(--grp)' : colorFor(100 + String(currentGroup.name).length * 7)) + '">' +
+          (currentGroup.main ? '群' : esc(initial(currentGroup.name))) + '</div>' +
+        '<div style="min-width:0"><div class="head-t" title="' + esc(currentGroup.name) + '">' +
+          esc(shortName(currentGroup.name)) +
+          (currentGroup.main ? '' : ' <span class="banner-v">自建群</span>') + '</div>' +
+        '<div class="head-sub">' + currentGroup.members.length + ' 个成员 · ' + online + ' 个在线 · 你以「操控者」身份发言</div></div>' +
+        '<div class="head-actions">' +
+          '<span class="chip" id="btn-announce" title="群公告：新会话加入后必读">公告' +
+            (board.announcement ? '' : ' ·空') + '</span>' +
+          (currentGroup.main ? '' : '<span class="chip" id="btn-delgroup">解散</span>') +
+          '<span class="chip" id="btn-off">关闭本区群聊</span></div></div>';
+
+      if (board.announcement) {
+        html += '<div class="banner"><div class="banner-row" id="banner-row">' +
+          '<span>📌</span><span class="banner-t">群公告</span>' +
+          '<span class="banner-preview">' + esc(board.announcement.replace(/\s+/g,' ').slice(0, 46)) + '…</span>' +
+          '<span class="banner-v">v' + board.revision + '</span>' +
+          '<span class="banner-toggle">' + (S.bannerOpen ? '收起 ▴' : '展开 ▾') + '</span></div>' +
+          (S.bannerOpen ? '<div class="banner-x">' + esc(board.announcement) + '</div>' : '') +
+          '</div>';
+      } else {
+        html += '<div class="banner empty"><div class="banner-row" id="btn-announce-empty">' +
+          '<span>📌</span><span class="banner-t">还没有群公告</span>' +
+          '<span class="banner-preview">写一条行事准则，新会话进来第一步就会读到</span>' +
+          '<span class="banner-toggle">去写 ▸</span></div></div>';
+      }
+
+      if (S.error) html += '<div class="err">' + esc(S.error) + '</div>';
+
+      html += '<div class="msgs">';
+      if (clearedAtOf() > 0) {
+        html += '<div class="clearbar">已清屏，新消息照常显示<span class="undo" id="btn-unclear">恢复</span></div>';
+      }
+      if (groupMsgs.length === 0) {
+        html += '<div class="sys">' +
+          (currentGroup.main
+            ? '还没有人说话。发第一条吧。'
+            : '这个群刚建好，还没有消息。') +
+          '</div>';
+      }
+      html += groupMsgs.map(function(g){
+        var isOp = g.fromNo === 0;
+        var sender = isOp ? { no: 0, title: '操控者', named: true }
+                          : (byNo[g.fromNo] || { no: g.fromNo, title: g.fromTitle || ('#' + g.fromNo), named: false });
+        var atText = g.mentions ? String(g.mentions) : '';
+        var picked = S.mentions[String(sender.no)] === true;
+        return '<div class="msg' + (isOp ? ' mine' : '') + '">' +
+          '<div class="ava sm' + (isOp ? '' : ' mentionable') + (picked ? ' atpicked' : '') + '"' +
+            (isOp ? '' : ' data-mention="' + sender.no + '" title="右键：@ 这个人"') +
+            ' style="background:' + colorFor(sender.no) + '">' +
+            (isOp ? '你' : esc(initial(sender.title))) + '</div>' +
+          '<div class="mbody"><div class="mmeta">' +
+            '<span class="mname" data-dm-open="' + sender.no + '" title="点击私聊这个会话">' +
+              esc(sender.title) + '</span>' +
+            (isOp ? '' : '<span class="no">#' + sender.no + '</span>') +
+            (sender.named === false ? '<span class="banner-v auto" title="这个名字是 DSH 自动生成的（取第一句话），不是你在会话列表里手动改过的名字">自动名</span>' : '') +
+            (atText !== '' ? '<span class="atmark">@ ' + esc(atText) + '</span>' : '') +
+          '</div><div class="bubble">' + esc(g.text) + '</div></div></div>';
+      }).join('');
+      html += '</div>';
+
+      var mentionNos = Object.keys(S.mentions).filter(function(k){ return S.mentions[k]; }).map(Number);
+      var mentionChips = mentionNos.length === 0 ? '' :
+        '<span class="atbox">@ ' + mentionNos.map(function(no){
+          var m = byNo[no];
+          return '<span class="atchip" data-unmention="' + no + '">' +
+            esc(shortName(m ? m.title : '#' + no)) + ' ✕</span>';
+        }).join('') + '</span>';
+
+      html += '<div class="composer"><div class="to-row">' +
+        (mentionNos.length > 0
+          ? '<span class="to-pill dm">只发给这 ' + mentionNos.length + ' 人</span>'
+          : '<span class="to-pill grp">发给「' + esc(shortName(currentGroup.name)) + '」全体' +
+            (currentGroup.main ? ' · ' + currentGroup.members.length + ' 人' : '') + '</span>') +
+        '<button class="atbtn' + (mentionNos.length > 0 ? ' on' : '') + '" id="btn-mention">＠ 点名</button>' +
+        mentionChips +
+        '<span class="hint" style="margin-left:auto">Enter 发送</span></div>' +
+        '<div class="input-row"><textarea id="input" placeholder="' +
+          (mentionNos.length > 0 ? '只有被 @ 的人会收到…' : '说点什么…') + '"></textarea>' +
+        '<button class="sendbtn" id="btn-send">发送</button></div></div>';
+    }
+
+    html += '</div></div>'; // right, win
+    html += renderGroupDialog(members);
+    html += renderMentionDialog(currentGroup ? currentGroup.members : []);
+    html += renderAnnounceDialog();
+    html += renderConfirm();
+    html += renderMenu();
+    var savedText = captureComposer();
+    var savedScroll = captureScroll();
+    document.getElementById('root').innerHTML = html;
+    restoreComposer(savedText);
+    restoreScroll(savedScroll);
+    syncViewClasses();
+    wire(snap, members, threads, currentThread, currentGroup);
+    wirePopBtn();
+    wireLayoutBtn();
+    diagOverlay();
+  }
+
+  /**
+   * 页内确认框。
+   *
+   * 不能用 window.confirm —— 在嵌入式 webview / sandbox iframe 里它会被
+   * 静默忽略并直接返回 false，表现就是「点了没反应」。所以自己画一个。
+   */
+  function askConfirm(title, message, yesLabel, onYes){
+    S.confirm = { title: title, message: message, yes: yesLabel || '确定', onYes: onYes };
+    render();
+  }
+
+  function renderConfirm(){
+    if (!S.confirm) return '';
+    return '<div class="mask" id="confirm-mask"><div class="dlg" style="width:min(320px,calc(100vw - 40px))">' +
+      '<div class="dlg-t">' + esc(S.confirm.title) + '</div>' +
+      '<div class="dlg-x">' + esc(S.confirm.message) + '</div>' +
+      '<div class="dlg-actions">' +
+        '<button class="btn-ghost" id="confirm-no">取消</button>' +
+        '<button class="btn-main" id="confirm-yes">' + esc(S.confirm.yes) + '</button>' +
+      '</div></div></div>';
+  }
+
+  /** 点名弹窗：勾选这次只发给谁。 */
+  function renderMentionDialog(members){
+    if (!S.pickingMention) return '';
+    var picked = Object.keys(S.mentions).filter(function(k){ return S.mentions[k]; });
+    return '<div class="mask" id="at-mask"><div class="dlg">' +
+      '<div class="dlg-t">点名发送</div>' +
+      '<div class="dlg-x">勾选的人才会收到这条消息。一个都不勾就是发给全体。</div>' +
+      '<div class="dlg-list">' +
+        members.map(function(m){
+          var on = S.mentions[String(m.no)] === true;
+          return '<div class="dlg-row' + (on ? ' on' : '') + '" data-atpick="' + m.no + '">' +
+            '<span class="chk">' + (on ? '✓' : '') + '</span>' +
+            '<div class="ava xs" style="background:' + colorFor(m.no) + '">' + esc(initial(m.title)) + '</div>' +
+            '<span class="item-name" title="' + esc(m.title) + '">' + esc(shortName(m.title)) + '</span>' +
+            '<span class="no">#' + m.no + '</span></div>';
+        }).join('') +
+      '</div>' +
+      '<div class="dlg-actions">' +
+        '<button class="btn-ghost" id="at-clear">清空</button>' +
+        '<button class="btn-ghost" id="at-cancel">取消</button>' +
+        '<button class="btn-main" id="at-ok">确定（' + picked.length + '）</button>' +
+      '</div></div></div>';
+  }
+
+  /** 群公告编辑框。 */
+  function renderAnnounceDialog(){
+    if (!S.editingAnnounce) return '';
+    return '<div class="mask" id="anno-mask"><div class="dlg">' +
+      '<div class="dlg-t">群公告</div>' +
+      '<div class="dlg-x">整个工作区共用一条。每个会话加入后第一次运行时会自动读到它，' +
+        '所以写「必须遵守」的规矩，别写闲聊。</div>' +
+      '<textarea class="dlg-area" id="anno-text" placeholder="例如：&#10;一、建模资产放 assets/models/。&#10;二、交付前自检单位与原点。">' +
+        esc(S.draftAnnounce) + '</textarea>' +
+      '<div class="dlg-actions">' +
+        '<button class="btn-ghost" id="anno-cancel">取消</button>' +
+        '<button class="btn-main" id="anno-save">保存</button>' +
+      '</div></div></div>';
+  }
+
+  /**
+   * 任务书：这个会话还没做完的事。
+   *
+   * 数据来自 DSH 自己的 todo 工具 —— 每次写完都会记一条 `todo/write`，
+   * 带的是完整列表，所以这里就是它最新的任务状态。
+   */
+  function renderTaskSheet(todos){
+    if (todos === undefined) {
+      return '<div class="sheet"><div class="sheet-h">任务书</div>' +
+        '<div class="sheet-none">这个会话还没写过任务清单</div></div>';
+    }
+    if (todos.length === 0) {
+      return '<div class="sheet"><div class="sheet-h">任务书</div>' +
+        '<div class="sheet-none">清单是空的</div></div>';
+    }
+    var rank = { in_progress: 0, pending: 1, completed: 2 };
+    var sorted = todos.slice().sort(function(a, b){
+      return (rank[a.status] === undefined ? 1 : rank[a.status]) - (rank[b.status] === undefined ? 1 : rank[b.status]);
+    });
+    var open = sorted.filter(function(t){ return t.status !== 'completed'; }).length;
+    var done = sorted.length - open;
+    var shown = sorted.slice(0, 12);
+    var rest = sorted.length - shown.length;
+
+    return '<div class="sheet"><div class="sheet-h">任务书' +
+        '<span class="sheet-count">未完成 ' + open + ' · 已完成 ' + done + '</span></div>' +
+      '<div class="sheet-list">' +
+      shown.map(function(t){
+        var mark = t.status === 'completed' ? '✓' : (t.status === 'in_progress' ? '◐' : '○');
+        return '<div class="sheet-row ' + esc(t.status) + '">' +
+          '<span class="sheet-mark">' + mark + '</span>' +
+          '<span class="sheet-text">' + esc(t.text) + '</span></div>';
+      }).join('') +
+      (rest > 0 ? '<div class="sheet-rest">还有 ' + rest + ' 项…</div>' : '') +
+      '</div></div>';
+  }
+
+  /** 右键菜单。 */
+  function renderMenu(){
+    if (!S.menu) return '';
+    var x = Math.min(S.menu.x, window.innerWidth - 170);
+    var y = Math.min(S.menu.y, window.innerHeight - (S.menu.items.length * 30 + 16));
+    return '<div class="ctxmenu" id="ctxmenu" style="left:' + x + 'px;top:' + y + 'px">' +
+      S.menu.items.map(function(item, i){
+        return '<div class="ctxitem" data-menu="' + i + '">' + esc(item.label) + '</div>';
+      }).join('') + '</div>';
+  }
+
+  /** 当前会话的标识，用于按会话分别记「清屏」时间。 */
+  function conversationKey(){
+    if (S.tab === 'directs' && S.thread) return 'thread:' + S.thread;
+    if (S.dmWith != null) return 'thread:0-' + S.dmWith;
+    return 'group:' + (S.groupId || 'main');
+  }
+
+  /** 这个会话被清屏到哪个时间点（0 = 没清过）。存在 Host 上，永久生效。 */
+  function clearedAtOf(){
+    var map = (S.snap && S.snap.cleared) || {};
+    var at = map[conversationKey()];
+    return typeof at === 'number' ? at : 0;
+  }
+
+  /** 清屏 / 撤销清屏：写 Host，刷新、重启都保持。 */
+  function setCleared(restored){
+    var conversation = conversationKey();
+    post('/workspace-chat/clear', { conversation: conversation, restored: restored === true }, function(){
+      toast(restored === true ? '已恢复旧消息' : '已清屏，之后不会再显示');
+    });
+  }
+
+  /** 建群弹窗：填名字 + 勾成员。没打开时返回空串。 */
+  function renderGroupDialog(members){
+    if (!S.composing) return '';
+    var picked = Object.keys(S.draftMembers).filter(function(k){ return S.draftMembers[k]; });
+    return '<div class="mask" id="mask"><div class="dlg">' +
+      '<div class="dlg-t">新建群聊</div>' +
+      '<div class="dlg-x">只拉你选中的人。建好后他们在这个群里说话，别人看不到。</div>' +
+      '<input class="dlg-input" id="dlg-name" maxlength="40" placeholder="群名，例如「轮毂攻坚」" value="' + esc(S.draftName) + '">' +
+      '<div class="dlg-sub">选成员（' + picked.length + ' 人）</div>' +
+      '<div class="dlg-list">' +
+        members.map(function(m){
+          var on = S.draftMembers[m.no] === true;
+          return '<div class="dlg-row' + (on ? ' on' : '') + '" data-pick="' + m.no + '">' +
+            '<span class="chk">' + (on ? '✓' : '') + '</span>' +
+            '<div class="ava xs" style="background:' + colorFor(m.no) + '">' + esc(initial(m.title)) + '</div>' +
+            '<span class="item-name" title="' + esc(m.title) + '">' + esc(shortName(m.title)) + '</span>' +
+            '<span class="no">#' + m.no + '</span></div>';
+        }).join('') +
+      '</div>' +
+      '<div class="dlg-actions">' +
+        '<button class="btn-ghost" id="dlg-cancel">取消</button>' +
+        '<button class="btn-main" id="dlg-ok"' + (picked.length === 0 ? ' disabled' : '') + '>建群</button>' +
+      '</div></div></div>';
+  }
+
+  // ── 事件绑定 ────────────────────────────────────────────────────────────
+  function wire(snap, members, threads, currentThread, currentGroup){
+    var root = document.getElementById('root');
+
+    function each(sel, fn){
+      Array.prototype.forEach.call(root.querySelectorAll(sel), fn);
+    }
+
+    each('[data-tab]', function(el){
+      el.onclick = function(){
+        S.tab = el.getAttribute('data-tab');
+        // 群 id 的兜底在 renderApp 里做，这里不要碰 groups ——
+        // 它是 renderApp 的局部变量，wire 取不到，一引就 ReferenceError。
+        S.dmWith = null;
+        if (S.narrow) S.view = S.tab === 'members' ? 'list' : 'chat';
+        render();
+      };
+    });
+
+    // 私聊串：点一下看这段对话
+    each('[data-thread]', function(el){
+      el.onclick = function(){
+        S.thread = el.getAttribute('data-thread');
+        S.tab = 'directs';
+        if (S.narrow) S.view = 'chat';
+        render();
+      };
+    });
+
+    // 成员：点一下 = 私聊这个会话（右栏整体切成私聊视图）
+    each('[data-avatar]', function(el){
+      el.onclick = function(ev){
+        if (ev.target && ev.target.getAttribute && ev.target.getAttribute('data-pin')) return;
+        S.dmWith = Number(el.getAttribute('data-avatar'));
+        S.view = 'chat';
+        render();
+      };
+    });
+
+    // 右键群里的头像 = 把这个人加进/移出 @ 名单
+    each('[data-mention]', function(el){
+      el.oncontextmenu = function(ev){
+        ev.preventDefault();
+        ev.stopPropagation();
+        var no = el.getAttribute('data-mention');
+        if (S.mentions[no]) delete S.mentions[no];
+        else S.mentions[no] = true;
+        var savedText = document.getElementById('input');
+        var keep = savedText ? savedText.value : '';
+        render();
+        var again = document.getElementById('input');
+        // 录音中不要主动抢焦点，否则同样会打断语音
+        if (again) { again.value = keep; if (!parentIsRecording()) again.focus(); }
+      };
+    });
+
+    // 点 @ 胶囊的 ✕ 移出名单
+    each('[data-unmention]', function(el){
+      el.onclick = function(ev){
+        ev.stopPropagation();
+        delete S.mentions[el.getAttribute('data-unmention')];
+        var savedText = document.getElementById('input');
+        var keep = savedText ? savedText.value : '';
+        render();
+        var again = document.getElementById('input');
+        // 录音中不要主动抢焦点，否则同样会打断语音
+        if (again) { again.value = keep; if (!parentIsRecording()) again.focus(); }
+      };
+    });
+
+    // ── 右键空白处：清屏（仿 QQ）────────────────────────────────────────
+    // 挂在整块右侧面板上，而不是只有 .msgs —— 消息少的时候 .msgs 只有几百像素高，
+    // 点在下面一大片空白里是点不到那个元素的。
+    var paneEl = document.querySelector('.right');
+    if (paneEl) {
+      paneEl.oncontextmenu = function(ev){
+        // 消息本体上的右键留给浏览器（复制/选中）
+        if (ev.target.closest && ev.target.closest('.msg')) return;
+        // 输入框、按钮上也别抢右键
+        if (ev.target.closest && ev.target.closest('textarea, input, .composer, .banner')) return;
+        ev.preventDefault();
+        var cleared = clearedAtOf() > 0;
+        var items = [];
+        if (!cleared) items.push({ label: '清屏（永久）', action: function(){
+          setCleared(false);
+        } });
+        if (cleared) items.push({ label: '恢复已清屏的消息', action: function(){
+          setCleared(true);
+        } });
+        items.push({ label: '取消', action: function(){ render(); } });
+        S.menu = { x: ev.clientX, y: ev.clientY, items: items };
+        render();
+      };
+    }
+
+    // 菜单项
+    each('[data-menu]', function(el){
+      el.onclick = function(ev){
+        ev.stopPropagation();
+        var item = S.menu ? S.menu.items[Number(el.getAttribute('data-menu'))] : undefined;
+        S.menu = null;
+        if (item && typeof item.action === 'function') item.action();
+        else render();
+      };
+    });
+
+    // 点别处关掉菜单
+    var ctx = document.getElementById('ctxmenu');
+    if (ctx) {
+      ctx.oncontextmenu = function(ev){ ev.preventDefault(); };
+    }
+    document.onmousedown = function(ev){
+      if (!S.menu) return;
+      var inside = ev.target && ev.target.closest && ev.target.closest('.ctxmenu');
+      if (inside) return;
+      S.menu = null;
+      render();
+    };
+
+    var btnUnclear = document.getElementById('btn-unclear');
+    if (btnUnclear) btnUnclear.onclick = function(ev){
+      ev.stopPropagation();
+      setCleared(true);
+    };
+
+    var cancelDm = document.getElementById('btn-cancel-dm');
+    if (cancelDm) cancelDm.onclick = function(){ S.dmWith = null; render(); };
+
+    // 群聊里点名字 → 私聊那个人
+    each('[data-dm-open]', function(el){
+      el.onclick = function(){
+        var no = Number(el.getAttribute('data-dm-open'));
+        if (no === 0) return;
+        S.dmWith = no;
+        S.view = 'chat';
+        render();
+      };
+    });
+
+    var groupItem = document.getElementById('item-group');
+    if (groupItem) groupItem.onclick = function(){
+      S.tab = 'members';
+      S.dmWith = null;
+      S.view = 'chat';
+      render();
+    };
+
+    // 切换群
+    each('[data-group]', function(el){
+      el.onclick = function(){
+        S.groupId = el.getAttribute('data-group');
+        S.tab = 'groups';
+        S.dmWith = null;
+        S.view = 'chat';
+        render();
+      };
+    });
+
+    // 打开建群弹窗
+    var newGroupBtn = document.getElementById('btn-newgroup');
+    if (newGroupBtn) newGroupBtn.onclick = function(){
+      S.composing = true;
+      S.draftName = '';
+      S.draftMembers = {};
+      render();
+    };
+
+    // 解散当前群
+    var delGroupBtn = document.getElementById('btn-delgroup');
+    if (delGroupBtn) delGroupBtn.onclick = function(){
+      var target = currentGroup;
+      if (!target || target.main) return;
+      var groupToDelete = target.id;
+      askConfirm(
+        '解散「' + target.name + '」',
+        '面板里不再显示这个群。各会话日志里的历史消息会保留。',
+        '解散',
+        function(){
+          post('/workspace-chat/group', { action: 'delete', id: groupToDelete }, function(res){
+            S.groupId = 'main';
+            if (res && res.deleted) toast('已解散');
+            else toast('解散失败');
+          });
+        },
+      );
+    };
+
+    // ── 点名 ──
+    var atBtn = document.getElementById('btn-mention');
+    if (atBtn) atBtn.onclick = function(){
+      S.pickingMention = true;
+      render();
+    };
+    if (S.pickingMention) {
+      var atMask = document.getElementById('at-mask');
+      if (atMask) atMask.onclick = function(ev){ if (ev.target === atMask) { S.pickingMention = false; render(); } };
+      each('[data-atpick]', function(el){
+        el.onclick = function(){
+          var no = String(el.getAttribute('data-atpick'));
+          if (S.mentions[no]) delete S.mentions[no];
+          else S.mentions[no] = true;
+          render();
+        };
+      });
+      var atClear = document.getElementById('at-clear');
+      if (atClear) atClear.onclick = function(){ S.mentions = {}; render(); };
+      var atCancel = document.getElementById('at-cancel');
+      if (atCancel) atCancel.onclick = function(){ S.pickingMention = false; render(); };
+      var atOk = document.getElementById('at-ok');
+      if (atOk) atOk.onclick = function(){ S.pickingMention = false; render(); };
+    }
+
+    // ── 群公告 ──
+    function openAnnounce(){
+      S.editingAnnounce = true;
+      S.draftAnnounce = (snap.board && snap.board.announcement) || '';
+      render();
+      var t = document.getElementById('anno-text');
+      if (t) { t.focus(); }
+    }
+    var annoBtn = document.getElementById('btn-announce');
+    if (annoBtn) annoBtn.onclick = openAnnounce;
+    var annoEmpty = document.getElementById('btn-announce-empty');
+    if (annoEmpty) annoEmpty.onclick = openAnnounce;
+
+    if (S.editingAnnounce) {
+      var annoMask = document.getElementById('anno-mask');
+      if (annoMask) annoMask.onclick = function(ev){
+        if (ev.target === annoMask) { S.editingAnnounce = false; render(); }
+      };
+      var annoCancel = document.getElementById('anno-cancel');
+      if (annoCancel) annoCancel.onclick = function(){ S.editingAnnounce = false; render(); };
+      var annoSave = document.getElementById('anno-save');
+      if (annoSave) annoSave.onclick = function(){
+        var el = document.getElementById('anno-text');
+        var text = el ? el.value : S.draftAnnounce;
+        post('/workspace-chat/announce', { text: text }, function(){
+          S.editingAnnounce = false;
+          toast(text.trim() === '' ? '已清空群公告' : '群公告已更新，新会话会读到');
+        });
+      };
+    }
+
+    // ── 页内确认框 ──
+    if (S.confirm) {
+      var cNo = document.getElementById('confirm-no');
+      if (cNo) cNo.onclick = function(){ S.confirm = null; render(); };
+      var cMask = document.getElementById('confirm-mask');
+      if (cMask) cMask.onclick = function(ev){ if (ev.target === cMask) { S.confirm = null; render(); } };
+      var cYes = document.getElementById('confirm-yes');
+      if (cYes) cYes.onclick = function(){
+        var run = S.confirm ? S.confirm.onYes : null;
+        S.confirm = null;
+        render();
+        if (typeof run === 'function') run();
+      };
+    }
+
+    // ── 建群弹窗 ──
+    if (S.composing) {
+      var nameInput = document.getElementById('dlg-name');
+      if (nameInput) {
+        nameInput.oninput = function(){ S.draftName = nameInput.value; };
+        // 重绘会丢焦点，这里只在需要时重绘，所以不绑每次输入
+      }
+      each('[data-pick]', function(el){
+        el.onclick = function(){
+          var no = el.getAttribute('data-pick');
+          S.draftMembers[no] = !S.draftMembers[no];
+          var typed = nameInput ? nameInput.value : S.draftName;
+          S.draftName = typed;
+          render();
+          var again = document.getElementById('dlg-name');
+          if (again) { again.focus(); again.setSelectionRange(typed.length, typed.length); }
+        };
+      });
+      var cancel = document.getElementById('dlg-cancel');
+      if (cancel) cancel.onclick = function(){ S.composing = false; render(); };
+      var mask = document.getElementById('mask');
+      if (mask) mask.onclick = function(ev){ if (ev.target === mask) { S.composing = false; render(); } };
+      var ok = document.getElementById('dlg-ok');
+      if (ok) ok.onclick = function(){
+        var typed = nameInput ? nameInput.value : S.draftName;
+        var name = (typed || '').trim();
+        if (name === '') { toast('先起个群名'); return; }
+        var picked = Object.keys(S.draftMembers).filter(function(k){ return S.draftMembers[k]; });
+        if (picked.length === 0) { toast('至少选一个成员'); return; }
+        post('/workspace-chat/group', { action: 'create', name: name, members: picked }, function(res){
+          S.composing = false;
+          S.draftName = '';
+          S.draftMembers = {};
+          if (res && res.id) { S.groupId = res.id; S.tab = 'groups'; toast('已建群「' + res.name + '」'); }
+        });
+      };
+    }
+
+    var btnBack = document.getElementById('btn-back');
+    if (btnBack) btnBack.onclick = function(){ S.view = 'list'; render(); };
+
+    each('[data-pin]', function(el){
+      el.onclick = function(ev){
+        ev.stopPropagation();
+        var no = Number(el.getAttribute('data-pin'));
+        var pinned = el.getAttribute('data-pinned') === '1';
+        var next = !pinned;
+        // 先在本地改掉并立刻重绘：界面马上有反馈。
+        // 不紧接着 loadState —— 服务端快照可能有 2 秒缓存，立刻拉会把刚置顶的
+        // 结果又盖回去，看起来就是「点了没用」。交给 3 秒轮询去对齐。
+        if (S.snap && S.snap.members) {
+          for (var i = 0; i < S.snap.members.length; i++) {
+            if (S.snap.members[i].no === no) S.snap.members[i].pinned = next;
+          }
+          render();
+        }
+        api('/workspace-chat/pin', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sessionId: S.sessionId, targetId: String(no), pinned: next }),
+        }).then(function(){
+          toast(next ? '已置顶' : '已取消置顶');
+        }).catch(function(err){
+          toast('置顶失败：' + (err.message || err));
+          // 失败就把本地改动还原
+          if (S.snap && S.snap.members) {
+            for (var j = 0; j < S.snap.members.length; j++) {
+              if (S.snap.members[j].no === no) S.snap.members[j].pinned = pinned;
+            }
+            render();
+          }
+        });
+      };
+    });
+
+    var bannerRow = document.getElementById('banner-row');
+    if (bannerRow) bannerRow.onclick = function(){ S.bannerOpen = !S.bannerOpen; render(); };
+
+    var btnOff = document.getElementById('btn-off');
+    if (btnOff) btnOff.onclick = function(){ setEnabled(false); };
+
+    var btnBack2 = document.getElementById('btn-back-group');
+    if (btnBack2) btnBack2.onclick = function(){ S.tab = 'members'; render(); };
+
+    var input = document.getElementById('input');
+    var sendBtn = document.getElementById('btn-send');
+    var threadBtn = document.getElementById('btn-send-thread');
+
+    function doSend(){
+      var text = (input.value || '').trim();
+      if (text === '') return;
+      var to = S.dmWith == null ? '*' : String(S.dmWith);
+      var target = S.dmWith == null ? null : S.dmWith;
+      var body = { to: to, text: text };
+      if (target === null) {
+        body.group = S.groupId || 'main';
+        // @ 名单非空 → 只投给这几个人
+        var only = Object.keys(S.mentions).filter(function(k){ return S.mentions[k]; }).map(Number);
+        if (only.length > 0) body.only = only;
+      }
+      input.value = '';
+      S.dmWith = null;
+      post('/workspace-chat/send', body, function(res){
+        S.mentions = {};
+        if (res && res.failed && res.failed.length) toast('部分失败：' + res.failed.join('; '));
+        else if (target !== null) toast('已私聊 #' + target);
+        else if (res && res.mentionOnly) toast('已 @ 发送给 ' + res.delivered.length + ' 人');
+      });
+    }
+
+    /** 往当前这条会话串里插话：同时投给双方。 */
+    function doInterject(){
+      if (!currentThread) return;
+      var text = (input.value || '').trim();
+      if (text === '') return;
+      input.value = '';
+      var key = currentThread.aNo + '-' + currentThread.bNo;
+      post('/workspace-chat/send', { thread: key, text: text }, function(res){
+        if (res && res.failed && res.failed.length) toast('部分失败：' + res.failed.join('; '));
+        else toast('已插话，双方都收到');
+      });
+    }
+
+    if (sendBtn) sendBtn.onclick = doSend;
+    if (threadBtn) threadBtn.onclick = doInterject;
+    if (input) input.onkeydown = function(e){
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        if (threadBtn) doInterject(); else doSend();
+      }
+    };
+  }
+
+  function post(path, body, onOk){
+    S.busy = true;
+    body.sessionId = S.sessionId;
+    api(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(function(res){
+      S.busy = false;
+      if (onOk) onOk(res);
+      return loadState();
+    }).catch(function(e){
+      S.busy = false;
+      S.error = String(e.message || e);
+      render();
+    });
+  }
+
+  // 任何漏网的异常都记进日志，避免「点了没反应」这种死寂
+  window.addEventListener('error', function(ev){
+    reportError('window.onerror@' + (ev.filename || '?') + ':' + (ev.lineno || 0),
+      ev.error || (ev.message || 'unknown'));
+  });
+  window.addEventListener('unhandledrejection', function(ev){
+    reportError('unhandledrejection', ev.reason || 'unknown');
+  });
+
+  // ── 别在录音时抢顶层窗口的焦点 ──────────────────────────────────────────
+  //
+  // DSH 的语音输入在顶层 `window` 的 blur 上取消录音。面板是 iframe，点进来
+  // 会让顶层失焦 → 录音中断；而 DSH 自带的预览面板在同一文档里，点它不触发。
+  //
+  // 只在**真的在录音**时才拦：DSH 录音期间会把 `data-voice-activity="recording"`
+  // 写在它的 DOM 上，面板与它同源，可以直接查。没录音时一切照常 ——
+  // 这样拖拽选中、复制消息都不受影响。
+  function parentIsRecording(){
+    try {
+      return window.parent.document.querySelector('[data-voice-activity="recording"]') !== null;
+    } catch (error) {
+      // 跨域或父窗口结构变了：退回「不干预」，宁可录音断也不能让点击失效。
+      return false;
+    }
+  }
+
+  /**
+   * 这个元素是不是「必须拿到焦点才能用」的。
+   *
+   * 只有**要打字**的控件才算：输入框、文本域、下拉框、可编辑区。
+   * 按钮和链接不算 —— 它们的点击走 `click` 事件，不受 mousedown 的
+   * preventDefault 影响，拦住默认动作照样能点，只是不抢焦点。
+   * （之前把 button 也算进来，导致点「← 列表」还是会打断录音。）
+   */
+  function isInteractive(el){
+    while (el !== null && el !== document.body) {
+      var tag = String(el.tagName || '').toLowerCase();
+      if (tag === 'textarea' || tag === 'select') return true;
+      if (tag === 'input') {
+        var type = String(el.getAttribute('type') || 'text').toLowerCase();
+        // 复选框/单选/按钮类不需要焦点，拦住更安全
+        if (type === 'checkbox' || type === 'radio' || type === 'button' || type === 'submit') return false;
+        return true;
+      }
+      if (el.isContentEditable === true) return true;
+      el = el.parentElement;
+    }
+    return false;
+  }
+
+  document.addEventListener('mousedown', function(ev){
+    if (!parentIsRecording()) return;        // 没在录音 → 完全正常
+    if (isInteractive(ev.target)) return;    // 要打字就必须能聚焦，放行
+    ev.preventDefault();                     // 录音中：不把焦点交给 iframe
+  }, true);
+
+  boot();
+})();
+</script>
+</body></html>
